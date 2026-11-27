@@ -750,7 +750,10 @@ export class SessionStore {
     const closing: Promise<void>[] = [];
     for (const session of this.sessions.values()) {
       const hostDisconnectedAt = this.hostDisconnectedAt.get(session.id);
-      if (hostDisconnectedAt !== undefined && now - hostDisconnectedAt >= this.timingConfig.heartbeatTimeoutMs) {
+      if (
+        hostDisconnectedAt !== undefined &&
+        now - hostDisconnectedAt >= this.timingConfig.hostReconnectTimeoutMs
+      ) {
         closing.push(this.closeSession(session.id, "host_disconnected"));
         continue;
       }

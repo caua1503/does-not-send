@@ -127,7 +127,7 @@ describe("Ciclo de vida completo da sessão e reconexão (E2E)", () => {
     store.authenticateWs(session.id, "phone", phoneCredential, phoneSocket1);
 
     // Avança além do timeout de presença (26s) sem heartbeat
-    clock.advance(26000);
+    clock.advance(30_001);
     expect(store.isGuestPresent(session.id)).toBe(false);
 
     // Tick move para DISCONNECTED

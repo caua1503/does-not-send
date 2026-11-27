@@ -1,6 +1,7 @@
 import { buildApp, type AppContext } from "../src/app.js";
 import type { FastifyInstance } from "fastify";
 import type { Config } from "../src/utils/config.js";
+import { DEFAULT_TIMING_CONFIG } from "../src/session/timing.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -61,7 +62,7 @@ export async function createTestApp(
     maxFilesPerSession: 5,
     allowedOrigins: ["*"],
     publicBaseUrl: "http://localhost:3000",
-    heartbeatTimeoutMs: 25_000,
+    heartbeatTimeoutMs: DEFAULT_TIMING_CONFIG.heartbeatTimeoutMs,
     wsAuthTimeoutMs: 5_000,
     cleanupMaxAttempts: 5,
     cleanupInitialDelayMs: 100,

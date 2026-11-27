@@ -329,30 +329,47 @@ describe("saída do anfitrião encerra e apaga", () => {
     expect(pairAgain.json().phoneCredential).not.toBe(phoneCredential);
   });
 
-  it("queda do host não encerra na hora; reconectar dentro da janela mantém a sessão", async () => {
+  it("marca o host ausente após 30 segundos e mantém a sessão recuperável por 5 minutos", async () => {
     const session = await createSession(ctx.app);
     const phoneWs = await connect(baseUrl, session.id, "phone", session.uploadToken);
     const hostWs = await connect(baseUrl, session.id, "computer", session.ownerToken);
     const store = getAppContext(ctx.app).sessionStore;
+    const sessionDir = join(ctx.config.tempDir, session.id);
+    await upload(ctx, session.id, session.uploadToken, "preservar", "preservar.txt");
 
     await closeSocket(hostWs.ws);
-    clock.advance(10_000);
+    clock.advance(30_000);
     await store.tick();
+    expect(store.isHostPresent(session.id)).toBe(true);
+
+    clock.advance(1);
+    await store.tick();
+    await phoneWs.stream.waitFor((message) =>
+      message.type === "session:status" &&
+      (message.status as { computerPresent?: boolean })?.computerPresent === false,
+    );
     expect(store.getById(session.id)!.state).not.toBe("CLOSED");
+    expect(existsSync(sessionDir)).toBe(true);
 
     const hostAgain = await connect(baseUrl, session.id, "computer", session.ownerToken);
-    clock.advance(30_000);
+    expect(store.isHostPresent(session.id)).toBe(true);
+    clock.advance(5 * 60_000 - 30_001);
     await store.tick();
     expect(store.getById(session.id)!.state).not.toBe("CLOSED");
 
     await closeSocket(hostAgain.ws);
-    clock.advance(25_000);
+    clock.advance(5 * 60_000 - 1);
+    await store.tick();
+    expect(store.getById(session.id)!.state).not.toBe("CLOSED");
+    expect(existsSync(sessionDir)).toBe(true);
+
+    clock.advance(1);
     await store.tick();
 
     const closed = await phoneWs.stream.waitFor((m) => m.type === "session_closed");
     expect(closed).toMatchObject({ reason: "host_disconnected" });
     expect(store.getById(session.id)!.state).toBe("CLOSED");
-    expect(existsSync(join(ctx.config.tempDir, session.id))).toBe(false);
+    expect(existsSync(sessionDir)).toBe(false);
 
     await closeSocket(phoneWs.ws);
   });
