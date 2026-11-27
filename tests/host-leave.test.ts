@@ -351,9 +351,26 @@ describe("saída do anfitrião encerra e apaga", () => {
     expect(store.getById(session.id)!.state).not.toBe("CLOSED");
     expect(existsSync(sessionDir)).toBe(true);
 
+    clock.advance(3 * 60_000 - 30_002);
+    await store.tick();
+    expect(store.sessionInfo(store.getById(session.id)!).hostReconnectExpiring).toBe(false);
+
+    clock.advance(1);
+    await store.tick();
+    await phoneWs.stream.waitFor((message) =>
+      message.type === "session:status" &&
+      (message.status as { hostReconnectExpiring?: boolean })?.hostReconnectExpiring === true,
+    );
+    expect(store.sessionInfo(store.getById(session.id)!).hostReconnectExpiring).toBe(true);
+
     const hostAgain = await connect(baseUrl, session.id, "computer", session.ownerToken);
     expect(store.isHostPresent(session.id)).toBe(true);
-    clock.advance(5 * 60_000 - 30_001);
+    await store.tick();
+    await phoneWs.stream.waitFor((message) =>
+      message.type === "session:status" &&
+      (message.status as { hostReconnectExpiring?: boolean })?.hostReconnectExpiring === false,
+    );
+    clock.advance(2 * 60_000);
     await store.tick();
     expect(store.getById(session.id)!.state).not.toBe("CLOSED");
 

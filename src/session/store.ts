@@ -69,6 +69,7 @@ export const DEFAULT_CLEANUP_RETRY: CleanupRetryOptions = {
 };
 
 const CLOSED_SESSION_TTL_MS = 60_000;
+const HOST_RECONNECT_WARNING_MS = 2 * 60_000;
 
 interface ClosedSession {
   id: string;
@@ -297,10 +298,15 @@ export class SessionStore {
   }
 
   private sessionStatus(session: Session) {
+    const hostDisconnectedAt = this.hostDisconnectedAt.get(session.id);
     return {
       state: session.state,
       phonePresent: this.isGuestPresent(session.id),
       computerPresent: this.isHostPresent(session.id),
+      hostReconnectExpiring:
+        hostDisconnectedAt !== undefined &&
+        this.clock.now() - hostDisconnectedAt >=
+          this.timingConfig.hostReconnectTimeoutMs - HOST_RECONNECT_WARNING_MS,
       activeUploads: session.activeUploads ?? 0,
     };
   }

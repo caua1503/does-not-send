@@ -44,6 +44,39 @@ function mockClosed(reason: string) {
   });
 }
 
+it("mostra o aviso de encerramento e o remove quando o anfitrião volta", () => {
+  const sessionInfo = {
+    id: "session-id",
+    state: "PAIRED",
+    createdAt: "",
+    fileCount: 0,
+    computerPresent: false,
+    hostReconnectExpiring: true,
+  };
+  const connection = {
+    files: [],
+    sessionInfo,
+    connected: true,
+    sessionClosed: false,
+    closedReason: null,
+    reconnecting: false,
+    sendClose: vi.fn(),
+  };
+  vi.mocked(useSessionEvents).mockReturnValue(connection);
+  const { rerender } = render(
+    <SessionPage role="guest" sessionId="session-id" token="token" />,
+  );
+
+  expect(screen.getByRole("status")).toHaveTextContent(/em até 2 minutos/i);
+
+  vi.mocked(useSessionEvents).mockReturnValue({
+    ...connection,
+    sessionInfo: { ...sessionInfo, computerPresent: true, hostReconnectExpiring: false },
+  });
+  rerender(<SessionPage role="guest" sessionId="session-id" token="token" />);
+  expect(screen.queryByText(/em até 2 minutos/i)).not.toBeInTheDocument();
+});
+
 describe("SessionPage (oneway) — sessão encerrada", () => {
   const onLeave = vi.fn();
 

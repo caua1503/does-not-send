@@ -4,6 +4,7 @@ import { Button } from "../components/ui/Button.tsx";
 import { Card } from "../components/ui/Card.tsx";
 import { UploadArea } from "../components/UploadArea.tsx";
 import { LeaveSessionModal } from "../components/LeaveSessionModal.tsx";
+import { HostReconnectWarning } from "../components/HostReconnectWarning.tsx";
 import { leaveSession } from "../lib/api.ts";
 import { sessionClosedMessage } from "../lib/sessionClosedMessage.ts";
 import { useSessionEvents } from "../hooks/useSessionEvents.ts";
@@ -111,6 +112,7 @@ function GuestSession({ sessionId, token: credential, visualId, onLeave, onSessi
     (wsReconnecting || remoteSession?.state === "DISCONNECTED");
   const isHostDisconnected =
     !isSessionClosed && !isReconnecting && remoteSession?.computerPresent === false;
+  const showHostReconnectWarning = !isSessionClosed && remoteSession?.hostReconnectExpiring;
 
   const onSessionClosedRef = useRef(onSessionClosed);
   onSessionClosedRef.current = onSessionClosed;
@@ -214,7 +216,11 @@ function GuestSession({ sessionId, token: credential, visualId, onLeave, onSessi
         </div>
       )}
 
-      {isHostDisconnected && (
+      {!isSessionClosed && (
+        <HostReconnectWarning sessionId={sessionId} expiring={Boolean(showHostReconnectWarning)} />
+      )}
+
+      {isHostDisconnected && !showHostReconnectWarning && (
         <div
           data-testid="status-host-disconnected"
           role="status"
