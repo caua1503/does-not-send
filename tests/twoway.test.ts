@@ -527,10 +527,7 @@ describe("expiração por inatividade twoway", () => {
 
   it("apaga arquivos, participantes e código quando a sessão fica inativa", async () => {
     const clock = new FakeClock(1000);
-    ctx = await createTestApp(
-      { twowayIdleTimeoutMs: 1000 },
-      { clock, startSweeper: false },
-    );
+    ctx = await createTestApp({}, { clock });
     const session = await createTwoway(ctx);
     const ana = await joinParticipant(ctx, session, "Ana");
     const uploaded = await upload(ctx, session, ana.credential, "sumir", "sumir.txt");
@@ -541,7 +538,11 @@ describe("expiração por inatividade twoway", () => {
     store.loginCodes.issue(session.id);
     expect(store.loginCodes.current(session.id)).not.toBeNull();
 
-    clock.advance(2000);
+    clock.advance(4 * 60 * 60_000 - 1);
+    await store.tick();
+    expect(store.getById(session.id)!.state).not.toBe("CLOSED");
+
+    clock.advance(1);
     await store.tick();
 
     const stored = store.getById(session.id)!;

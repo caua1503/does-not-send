@@ -54,11 +54,7 @@ export async function websocketRoutes(
         }
         eventHandlers = [];
 
-        if (authenticatedRole === "computer") {
-          ctx.sessionStore.noteHostSocketClosed(sessionId);
-        }
-
-        if (participant && sessionMode(session!) === "twoway") {
+          if (participant && sessionMode(session!) === "twoway") {
           const last = ctx.sessionStore.unregisterParticipantSocket(
             sessionId,
             participant.id,

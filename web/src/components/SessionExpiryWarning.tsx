@@ -4,9 +4,9 @@ import { Button } from "./ui/Button.tsx";
 
 const title = "A sessão será encerrada em breve";
 const message =
-  "Se o anfitrião não reconectar, a sessão será encerrada em até 2 minutos e os arquivos serão apagados.";
+  "Por inatividade, esta sessão será encerrada em até 2 minutos e os arquivos serão apagados.";
 
-export function HostReconnectWarning({
+export function SessionExpiryWarning({
   sessionId,
   expiring,
 }: {
@@ -21,7 +21,7 @@ export function HostReconnectWarning({
 
   useEffect(() => {
     if (!expiring || permission !== "granted") return;
-    const tag = `host-reconnect-${sessionId}`;
+    const tag = `session-expiry-${sessionId}`;
     const options = { body: message, tag, data: { path: window.location.pathname } };
     let cancelled = false;
     let closeNotification: (() => void) | undefined;

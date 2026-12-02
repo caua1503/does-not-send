@@ -3,7 +3,7 @@
 Aplicação web para transferir arquivos entre dispositivos na rede local (LAN).
 
 - **Zero Dependência Externa:** Funciona 100% offline em rede local fechada, sem internet, sem nuvem e sem CDN.
-- **Efêmero por Design:** Sem banco de dados, sem histórico persistente. Os arquivos ficam em armazenamento temporário (ou `tmpfs` em RAM) e são apagados imediatamente ao término da sessão.
+- **Efêmero por Design:** Sem banco de dados, sem histórico persistente. Os arquivos ficam em armazenamento temporário em disco e são apagados imediatamente ao término da sessão.
 - **Streaming de Ponta a Ponta:** Backend otimizado em Bun + Fastify consumindo streams sem buffering de arquivos inteiros na memória.
 - **Privacidade & Segurança:** Tokens criptográficos aleatórios distintos para controle (`ownerToken`) e upload (`uploadToken`), cabeçalhos de isolamento (`nosniff`, `sandbox`), e porta exposta somente na LAN.
 
@@ -34,7 +34,7 @@ Aplicação web para transferir arquivos entre dispositivos na rede local (LAN).
 2. **Visitante (guest)**: Escaneia o QR Code ou entra com ID e código, abrindo `/entrar/:id`. QR Codes antigos com `/enviar/:id` continuam funcionando. Seleciona fotos/vídeos/documentos/textos com progresso real via `XMLHttpRequest`. O QR Code continua válido durante toda a sessão: escaneá-lo de novo troca o visitante conectado.
 3. **Tempo Real**: Eventos de envio e conclusão são transmitidos em tempo real para o host via WebSocket (`/api/sessions/:id/ws`).
 4. **Download & Preview**: Pré-visualização inline protegida para imagens, áudio, vídeo e PDFs. Downloads individuais e ZIP sob demanda sem carregar na RAM.
-5. **Encerramento**: A sessão termina apenas quando o host clica em "Encerrar" (nada de timeout automático); o backend remove a sessão e limpa os arquivos temporários do disco. No visitante, "Sair da sessão" só desconecta aquele dispositivo.
+5. **Encerramento**: Em ambos os modos, a sessão termina após quatro horas sem atividade ou quando o anfitrião a encerra. A perda da conexão do anfitrião apenas altera sua presença. O backend apaga os arquivos temporários ao encerrar a sessão. No visitante, "Sair da sessão" só desconecta aquele dispositivo.
 
 ---
 
@@ -80,7 +80,7 @@ Acesse `http://localhost:3000` (ou `http://192.168.1.50:3000`) no navegador do h
 
 ## Execução com Docker & Docker Compose
 
-O Dockerfile utiliza compilação multi-stage com imagem oficial `oven/bun:1.4.4`, usuário não-root por segurança e volume `tmpfs` em memória RAM para os arquivos temporários.
+O Dockerfile utiliza compilação multi-stage com imagem oficial `oven/bun:1.4.4`, usuário não-root por segurança e volume `upload-data` em disco para os arquivos temporários.
 
 ### Iniciar com Docker Compose:
 
@@ -110,7 +110,7 @@ docker compose down
 | `PORT` | `3000` | Porta TCP do servidor |
 | `HOST` | `0.0.0.0` | Endereço de bind de rede |
 | `TEMP_DIR` | `./tmp/uploads` | Diretório no disco para armazenamento temporário |
-| `MAX_STORAGE_BYTES` | Capacidade do sistema de arquivos | Cota compartilhada de arquivos e gravações em andamento. No Compose, o padrão é 1920 MiB em tmpfs de 2 GiB, com limite de 960 MiB por arquivo para acomodar a versão original e a edição. |
+| `MAX_STORAGE_BYTES` | Capacidade do sistema de arquivos | Cota compartilhada de arquivos e gravações em andamento. No Compose, o padrão é 1920 MiB em disco, com limite de 960 MiB por arquivo para acomodar a versão original e a edição. |
 | `MAX_FILE_SIZE` | `5368709120` | Tamanho máximo por arquivo em bytes (padrão: 5GB) |
 | `MAX_FILES_PER_SESSION`| `50` | Limite de arquivos por sessão |
 | `ALLOWED_ORIGINS` | `*` | Origens aceitas pelo CORS (separadas por vírgula) |

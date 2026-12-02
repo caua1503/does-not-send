@@ -234,6 +234,7 @@ export async function downloadRoutes(
       void reply.header("Content-Length", fileStat.size);
 
       const rs = createReadStream(filePath);
+      ctx.sessionService.trackDownload(session, rs);
       return reply.send(rs);
     },
   );
@@ -265,6 +266,7 @@ export async function downloadRoutes(
     const { PassThrough } = await import("node:stream");
 
     const passthrough = new PassThrough();
+    ctx.sessionService.trackDownload(session, passthrough);
 
     // Start streaming immediately
     void reply.send(passthrough);

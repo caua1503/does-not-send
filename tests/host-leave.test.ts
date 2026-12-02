@@ -329,7 +329,7 @@ describe("saída do anfitrião encerra e apaga", () => {
     expect(pairAgain.json().phoneCredential).not.toBe(phoneCredential);
   });
 
-  it("marca o host ausente após 30 segundos e mantém a sessão recuperável por 5 minutos", async () => {
+  it("preserva os arquivos após a queda do host e encerra somente após quatro horas de inatividade", async () => {
     const session = await createSession(ctx.app);
     const phoneWs = await connect(baseUrl, session.id, "phone", session.uploadToken);
     const hostWs = await connect(baseUrl, session.id, "computer", session.ownerToken);
@@ -338,57 +338,54 @@ describe("saída do anfitrião encerra e apaga", () => {
     await upload(ctx, session.id, session.uploadToken, "preservar", "preservar.txt");
 
     await closeSocket(hostWs.ws);
-    clock.advance(30_000);
-    await store.tick();
-    expect(store.isHostPresent(session.id)).toBe(true);
-
-    clock.advance(1);
+    clock.advance(30_001);
     await store.tick();
     await phoneWs.stream.waitFor((message) =>
       message.type === "session:status" &&
       (message.status as { computerPresent?: boolean })?.computerPresent === false,
     );
+
+    clock.advance(6 * 60_000 - 30_001);
+    await store.tick();
     expect(store.getById(session.id)!.state).not.toBe("CLOSED");
     expect(existsSync(sessionDir)).toBe(true);
-
-    clock.advance(3 * 60_000 - 30_002);
-    await store.tick();
-    expect(store.sessionInfo(store.getById(session.id)!).hostReconnectExpiring).toBe(false);
-
-    clock.advance(1);
-    await store.tick();
-    await phoneWs.stream.waitFor((message) =>
-      message.type === "session:status" &&
-      (message.status as { hostReconnectExpiring?: boolean })?.hostReconnectExpiring === true,
-    );
-    expect(store.sessionInfo(store.getById(session.id)!).hostReconnectExpiring).toBe(true);
 
     const hostAgain = await connect(baseUrl, session.id, "computer", session.ownerToken);
-    expect(store.isHostPresent(session.id)).toBe(true);
+    const stored = store.getById(session.id)!;
+    const file = stored.files[0]!;
+    const download = await ctx.app.inject({
+      url: `/api/sessions/${session.id}/files/${file.id}/download`,
+      headers: { authorization: `Bearer ${session.ownerToken}` },
+    });
+    expect(download.statusCode).toBe(200);
+    expect(download.body).toBe("preservar");
+    await expect.poll(() => stored.activeDownloads).toBe(0);
+
+    clock.advance(4 * 60 * 60_000 - 2 * 60_000 - 1);
+    await store.tick();
+    expect(store.sessionInfo(stored).inactivityExpiring).toBe(false);
+
+    clock.advance(1);
     await store.tick();
     await phoneWs.stream.waitFor((message) =>
       message.type === "session:status" &&
-      (message.status as { hostReconnectExpiring?: boolean })?.hostReconnectExpiring === false,
+      (message.status as { inactivityExpiring?: boolean })?.inactivityExpiring === true,
     );
-    clock.advance(2 * 60_000);
-    await store.tick();
-    expect(store.getById(session.id)!.state).not.toBe("CLOSED");
 
-    await closeSocket(hostAgain.ws);
-    clock.advance(5 * 60_000 - 1);
+    clock.advance(2 * 60_000 - 1);
+    store.recordHeartbeat(session.id, "phone");
     await store.tick();
     expect(store.getById(session.id)!.state).not.toBe("CLOSED");
     expect(existsSync(sessionDir)).toBe(true);
 
     clock.advance(1);
     await store.tick();
-
-    const closed = await phoneWs.stream.waitFor((m) => m.type === "session_closed");
-    expect(closed).toMatchObject({ reason: "host_disconnected" });
+    const closed = await phoneWs.stream.waitFor((message) => message.type === "session_closed");
+    expect(closed).toMatchObject({ reason: "inactivity" });
     expect(store.getById(session.id)!.state).toBe("CLOSED");
     expect(existsSync(sessionDir)).toBe(false);
 
-    await closeSocket(phoneWs.ws);
+    await Promise.all([closeSocket(phoneWs.ws), closeSocket(hostAgain.ws)]);
   });
 
   it("sair duas vezes é idempotente e aborta upload em andamento sem deixar órfão", async () => {

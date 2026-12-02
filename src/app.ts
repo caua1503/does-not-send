@@ -287,7 +287,6 @@ export async function buildApp(
     },
     logger: app.log,
     recorder,
-    twowayIdleTimeoutMs: config.twowayIdleTimeoutMs,
   });
 
   const sessionService = new SessionService(sessionStore, config, clock);

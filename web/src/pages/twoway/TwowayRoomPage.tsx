@@ -17,7 +17,7 @@ import { UploadArea } from "../../components/UploadArea.tsx";
 import { ManualLoginCode } from "../../components/ManualLoginCode.tsx";
 import { InviteLinksPanel } from "../../components/InviteLinksPanel.tsx";
 import { LeaveSessionModal } from "../../components/LeaveSessionModal.tsx";
-import { HostReconnectWarning } from "../../components/HostReconnectWarning.tsx";
+import { SessionExpiryWarning } from "../../components/SessionExpiryWarning.tsx";
 import { FileList } from "../host/FileList.tsx";
 import { useSessionEvents } from "../../hooks/useSessionEvents.ts";
 import { useSessionUpload } from "../../hooks/useSessionUpload.ts";
@@ -257,9 +257,7 @@ export function TwowayRoomPage({
 
   return (
     <div className="min-h-dvh bg-[var(--color-bg)]">
-      {role === "guest" && (
-        <HostReconnectWarning sessionId={sessionId} expiring={Boolean(sessionInfo?.hostReconnectExpiring)} />
-      )}
+      <SessionExpiryWarning sessionId={sessionId} expiring={Boolean(sessionInfo?.inactivityExpiring)} />
       <header className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
         <div className="max-w-5xl mx-auto px-4 py-4 flex items-start gap-4">
           <div className="flex-1 min-w-0 space-y-2">
@@ -272,6 +270,9 @@ export function TwowayRoomPage({
                 <Badge label="Reconectando..." variant="warn" />
               ) : (
                 <Badge label="Conectando..." variant="neutral" />
+              )}
+              {role === "guest" && sessionInfo?.computerPresent === false && (
+                <Badge label="Anfitrião desconectado" variant="warn" />
               )}
             </div>
 

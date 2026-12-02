@@ -4,7 +4,7 @@ import { Button } from "../components/ui/Button.tsx";
 import { Card } from "../components/ui/Card.tsx";
 import { UploadArea } from "../components/UploadArea.tsx";
 import { LeaveSessionModal } from "../components/LeaveSessionModal.tsx";
-import { HostReconnectWarning } from "../components/HostReconnectWarning.tsx";
+import { SessionExpiryWarning } from "../components/SessionExpiryWarning.tsx";
 import { leaveSession } from "../lib/api.ts";
 import { sessionClosedMessage } from "../lib/sessionClosedMessage.ts";
 import { useSessionEvents } from "../hooks/useSessionEvents.ts";
@@ -112,7 +112,7 @@ function GuestSession({ sessionId, token: credential, visualId, onLeave, onSessi
     (wsReconnecting || remoteSession?.state === "DISCONNECTED");
   const isHostDisconnected =
     !isSessionClosed && !isReconnecting && remoteSession?.computerPresent === false;
-  const showHostReconnectWarning = !isSessionClosed && remoteSession?.hostReconnectExpiring;
+  const showSessionExpiryWarning = !isSessionClosed && remoteSession?.inactivityExpiring;
 
   const onSessionClosedRef = useRef(onSessionClosed);
   onSessionClosedRef.current = onSessionClosed;
@@ -217,10 +217,10 @@ function GuestSession({ sessionId, token: credential, visualId, onLeave, onSessi
       )}
 
       {!isSessionClosed && (
-        <HostReconnectWarning sessionId={sessionId} expiring={Boolean(showHostReconnectWarning)} />
+        <SessionExpiryWarning sessionId={sessionId} expiring={Boolean(showSessionExpiryWarning)} />
       )}
 
-      {isHostDisconnected && !showHostReconnectWarning && (
+      {isHostDisconnected && (
         <div
           data-testid="status-host-disconnected"
           role="status"

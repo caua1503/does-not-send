@@ -8,6 +8,7 @@ import { hashToken, consumePairing, type PairingResult } from "../session/pairin
 import { PairingError } from "../session/errors.js";
 import { transition } from "../session/states.js";
 import { createHostParticipant } from "../session/participants.js";
+import type { Readable } from "node:stream";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Clock } from "../session/clock.js";
@@ -177,6 +178,15 @@ export class SessionService {
 
     session.lastActivity = new Date(this.clock.now()).toISOString();
     this.store.update(session);
+  }
+
+  trackDownload(session: Session, stream: Readable): void {
+    session.activeDownloads = (session.activeDownloads ?? 0) + 1;
+    this.touchActivity(session.id);
+    stream.once("close", () => {
+      session.activeDownloads!--;
+      this.touchActivity(session.id);
+    });
   }
 
   async tick(): Promise<void> {

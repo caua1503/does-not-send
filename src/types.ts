@@ -53,6 +53,7 @@ export interface Session {
   pairedAt?: string | null;
   state: SessionState;
   activeUploads: number;
+  activeDownloads?: number;
   createdAt: string;
   lastActivity: string;
   files: SessionFile[];

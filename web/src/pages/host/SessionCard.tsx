@@ -4,6 +4,7 @@ import { X, Files, Maximize2, Check } from "lucide-react";
 import { Card } from "../../components/ui/Card.tsx";
 import { Badge } from "../../components/ui/Badge.tsx";
 import { StatusDot } from "../../components/ui/StatusDot.tsx";
+import { SessionExpiryWarning } from "../../components/SessionExpiryWarning.tsx";
 import { InviteLinksPanel } from "../../components/InviteLinksPanel.tsx";
 import { useSessionEvents } from "../../hooks/useSessionEvents.ts";
 import { useCountdownSeconds, useLoginCode } from "../../hooks/useLoginCode.ts";
@@ -49,14 +50,12 @@ export function SessionCard({
 
   const [inviteRefresh, setInviteRefresh] = useState(0);
 
-  const { files, connected, sessionInfo } = useSessionEvents(
+  const { files, connected, sessionInfo, sessionClosed } = useSessionEvents(
     session.id,
     session.ownerToken,
     {
       role: "host",
-      onSessionClosed: (reason) => {
-        if (reason === "session_expired") onExpired?.();
-      },
+      onSessionClosed: () => onExpired?.(),
       onEvent: (event) => {
         if (event.type === "invite:used") {
           setInviteRefresh((current) => current + 1);
@@ -148,6 +147,9 @@ export function SessionCard({
         ].join(" ")}
         onClick={onSelect}
       >
+        {!sessionClosed && (
+          <SessionExpiryWarning sessionId={session.id} expiring={Boolean(sessionInfo?.inactivityExpiring)} />
+        )}
         <div className="p-4 flex items-start gap-4">
           {/* QR Code + visual ID */}
           <div className="flex flex-col items-center gap-1.5 flex-shrink-0">

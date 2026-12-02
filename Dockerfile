@@ -30,7 +30,7 @@ COPY tsconfig.json ./
 COPY --from=web-builder /app/web/dist ./web/dist
 
 # Criar pasta temporária com permissão do usuário
-RUN mkdir -p /tmp/uploads && chown -R bunjs:bunjs /app /tmp/uploads
+RUN mkdir -m 0700 -p /tmp/uploads && chown -R bunjs:bunjs /app /tmp/uploads
 
 USER bunjs
 

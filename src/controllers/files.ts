@@ -156,7 +156,10 @@ export async function fileRoutes(app: FastifyInstance, opts: { ctx: AppContext }
         } finally {
           unbind();
           unregister();
-          if (active) endUpload(session);
+          if (active) {
+            endUpload(session);
+            ctx.sessionService.touchActivity(session.id);
+          }
         }
       } finally {
         if (typeof stream?.resume === "function" && !stream.destroyed) stream.resume();
@@ -291,7 +294,7 @@ export async function fileRoutes(app: FastifyInstance, opts: { ctx: AppContext }
       removeDisconnectListener();
       unregisterUpload();
       endUpload(session);
-      ctx.sessionStore.update(session);
+      ctx.sessionService.touchActivity(session.id);
     }
   });
 
@@ -385,7 +388,7 @@ export async function fileRoutes(app: FastifyInstance, opts: { ctx: AppContext }
         removeDisconnectListener();
         unregisterUpload();
         endUpload(session);
-        ctx.sessionStore.update(session);
+        ctx.sessionService.touchActivity(session.id);
       }
     },
   );
@@ -432,6 +435,7 @@ export async function fileRoutes(app: FastifyInstance, opts: { ctx: AppContext }
       const filePath = ctx.fileService.getFilePath(auth.sessionId, file.storageName);
       const { createReadStream } = await import("node:fs");
       const stream = createReadStream(filePath);
+      ctx.sessionService.trackDownload(session, stream);
 
       return reply
         .header("Content-Type", file.mimeType)

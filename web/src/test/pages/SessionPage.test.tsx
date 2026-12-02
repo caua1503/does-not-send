@@ -44,14 +44,14 @@ function mockClosed(reason: string) {
   });
 }
 
-it("mostra o aviso de encerramento e o remove quando o anfitrião volta", () => {
+it("mostra o aviso de encerramento e o remove quando a atividade é retomada", () => {
   const sessionInfo = {
     id: "session-id",
     state: "PAIRED",
     createdAt: "",
     fileCount: 0,
     computerPresent: false,
-    hostReconnectExpiring: true,
+    inactivityExpiring: true,
   };
   const connection = {
     files: [],
@@ -67,11 +67,11 @@ it("mostra o aviso de encerramento e o remove quando o anfitrião volta", () => 
     <SessionPage role="guest" sessionId="session-id" token="token" />,
   );
 
-  expect(screen.getByRole("status")).toHaveTextContent(/em até 2 minutos/i);
+  expect(screen.getByText(/em até 2 minutos/i).closest('[role="status"]')).toBeInTheDocument();
 
   vi.mocked(useSessionEvents).mockReturnValue({
     ...connection,
-    sessionInfo: { ...sessionInfo, computerPresent: true, hostReconnectExpiring: false },
+    sessionInfo: { ...sessionInfo, computerPresent: true, inactivityExpiring: false },
   });
   rerender(<SessionPage role="guest" sessionId="session-id" token="token" />);
   expect(screen.queryByText(/em até 2 minutos/i)).not.toBeInTheDocument();

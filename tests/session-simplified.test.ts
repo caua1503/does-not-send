@@ -25,14 +25,14 @@ function setup() {
   return { clock, store, service };
 }
 
-describe("Sessão sem encerramento automático", () => {
-  it("computador e celular ausentes não fecham a sessão", async () => {
+describe("Sessão com expiração por inatividade", () => {
+  it("computador e celular ausentes podem retomar antes de quatro horas", async () => {
     const { clock, store, service } = setup();
     const session = await service.create();
     service.pair(session.id, session.rawQrToken);
 
-    // Bem além de qualquer timeout de presença
-    clock.advance(24 * 60 * 60 * 1000);
+    // Fim da presença, ainda dentro do prazo de inatividade.
+    clock.advance(4 * 60 * 60_000 - 1);
     await store.tick();
 
     const stored = store.getById(session.id)!;
@@ -47,7 +47,7 @@ describe("Sessão sem encerramento automático", () => {
     const paired = service.pair(session.id, session.rawQrToken);
     expect(paired.ok).toBe(true);
 
-    clock.advance(6 * 60 * 60 * 1000);
+    clock.advance(3 * 60 * 60_000);
     await store.tick();
     expect(store.getById(session.id)!.state).toBe("DISCONNECTED");
 
@@ -55,7 +55,7 @@ describe("Sessão sem encerramento automático", () => {
     expect(store.getById(session.id)!.state).toBe("PAIRED");
   });
 
-  it("só closeSession explícito encerra a sessão", async () => {
+  it("closeSession explícito encerra a sessão antes do prazo", async () => {
     const { clock, store, service } = setup();
     const session = await service.create();
 

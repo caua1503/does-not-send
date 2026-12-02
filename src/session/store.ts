@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Session, SessionRole } from "../types.js";
 import type { Clock } from "./clock.js";
 import { SystemClock } from "./clock.js";
-import { DEFAULT_TIMING_CONFIG, type SessionTimingConfig } from "./timing.js";
+import { DEFAULT_TIMING_CONFIG, SESSION_IDLE_TIMEOUT_MS, type SessionTimingConfig } from "./timing.js";
 import { transition } from "./states.js";
 import { authorize as domainAuthorize } from "./auth.js";
 import { LoginCodeManager, normalizeSessionId, type LoginCodeEvent } from "./login-code.js";
@@ -12,7 +12,6 @@ import { LoginGuard } from "./login-guard.js";
 import { InviteManager } from "./invites.js";
 import type { SessionRecorder, DomainEvent } from "../recording/index.js";
 import { safeRecord } from "../utils/record-event.js";
-import { TWOWAY_DEFAULTS } from "./twoway.js";
 
 export type CloseReason =
   | "user_closed"
@@ -20,8 +19,7 @@ export type CloseReason =
   | "expired"
   | "inactivity"
   | "host_left"
-  | "host_closed"
-  | "host_disconnected";
+  | "host_closed";
 
 export interface WebSocketLike {
   readyState: number;
@@ -53,7 +51,6 @@ export interface SessionStoreOptions {
   cleanupRetry?: Partial<CleanupRetryOptions>;
   logger?: FastifyBaseLogger;
   recorder?: SessionRecorder;
-  twowayIdleTimeoutMs?: number;
 }
 
 interface PendingCleanup {
@@ -69,7 +66,7 @@ export const DEFAULT_CLEANUP_RETRY: CleanupRetryOptions = {
 };
 
 const CLOSED_SESSION_TTL_MS = 60_000;
-const HOST_RECONNECT_WARNING_MS = 2 * 60_000;
+const SESSION_EXPIRY_WARNING_MS = 2 * 60_000;
 
 interface ClosedSession {
   id: string;
@@ -102,8 +99,6 @@ export class SessionStore {
     { host: Set<WebSocketLike>; guest: Set<WebSocketLike> }
   >();
   private participantSockets = new Map<string, Map<string, Set<WebSocketLike>>>();
-  private twowayIdleTimeoutMs: number;
-  private hostDisconnectedAt = new Map<string, number>();
   private publishedStatus = new Map<string, string>();
   private participantPresence = new Map<string, Map<string, { seenAt: number; offline: boolean }>>();
   private activeUploadControllers = new Map<string, Map<AbortController, string | undefined>>();
@@ -127,8 +122,6 @@ export class SessionStore {
       ...options.timingConfig,
     };
     this.cleanupRetry = { ...DEFAULT_CLEANUP_RETRY, ...options.cleanupRetry };
-    this.twowayIdleTimeoutMs =
-      options.twowayIdleTimeoutMs ?? TWOWAY_DEFAULTS.idleTimeoutMs;
     this.log = options.logger ?? (undefined as unknown as FastifyBaseLogger);
     this.recorder = options.recorder;
   }
@@ -258,7 +251,6 @@ export class SessionStore {
     this.publishedStatus.clear();
     this.participantSockets.clear();
     this.participantPresence.clear();
-    this.hostDisconnectedAt.clear();
     this.activeUploadControllers.clear();
     this.textUploadTimes.clear();
   }
@@ -297,16 +289,20 @@ export class SessionStore {
     };
   }
 
+  private isTransferring(session: Session): boolean {
+    return session.activeUploads > 0 || (session.activeDownloads ?? 0) > 0;
+  }
+
   private sessionStatus(session: Session) {
-    const hostDisconnectedAt = this.hostDisconnectedAt.get(session.id);
     return {
       state: session.state,
       phonePresent: this.isGuestPresent(session.id),
       computerPresent: this.isHostPresent(session.id),
-      hostReconnectExpiring:
-        hostDisconnectedAt !== undefined &&
-        this.clock.now() - hostDisconnectedAt >=
-          this.timingConfig.hostReconnectTimeoutMs - HOST_RECONNECT_WARNING_MS,
+      inactivityExpiring:
+        session.state !== "CLOSED" &&
+        !this.isTransferring(session) &&
+        this.clock.now() - Date.parse(session.lastActivity) >=
+          SESSION_IDLE_TIMEOUT_MS - SESSION_EXPIRY_WARNING_MS,
       activeUploads: session.activeUploads ?? 0,
     };
   }
@@ -335,8 +331,6 @@ export class SessionStore {
       presence.set(participantId, { seenAt: now, offline: false });
     }
     session.lastSeen[roleSlot(role)] = now;
-    session.lastActivity = new Date(now).toISOString();
-    if (role === "computer") this.hostDisconnectedAt.delete(sessionId);
 
     if (session.mode !== "twoway" && role === "phone" && session.state === "DISCONNECTED") {
       transition(session, "PAIRED");
@@ -446,9 +440,6 @@ export class SessionStore {
     conn[roleSlot(role)].add(socket);
     this.activeSockets.set(sessionId, conn);
 
-    // Registra presença imediata na autenticação WebSocket (e cancela a
-    // janela de queda do host, pois ele voltou)
-    if (role === "computer") this.hostDisconnectedAt.delete(sessionId);
     this.recordHeartbeat(sessionId, role);
 
     // A reconnect missed every rotation: send the current login code straight
@@ -489,21 +480,6 @@ export class SessionStore {
         this.activeSockets.delete(sessionId);
         this.publishedStatus.delete(sessionId);
       }
-    }
-  }
-
-  /**
-   * The host has no sockets left. Starts the reconnect window; a new
-   * authenticated host socket (or heartbeat) cancels it, otherwise the
-   * sweeper closes the session with host_disconnected.
-   */
-  noteHostSocketClosed(sessionId: string): void {
-    const session = this.getById(sessionId);
-    if (!session || session.state === "CLOSED") return;
-    const conn = this.activeSockets.get(sessionId);
-    if (conn && conn.host.size > 0) return;
-    if (!this.hostDisconnectedAt.has(sessionId)) {
-      this.hostDisconnectedAt.set(sessionId, this.clock.now());
     }
   }
 
@@ -608,13 +584,13 @@ export class SessionStore {
     if (!session || session.state === "CLOSED") {
       return; // Idempotent!
     }
-    this.hostDisconnectedAt.delete(sessionId);
 
     // 1. Transition to CLOSED
     const closedAt = new Date(this.clock.now());
     transition(session, "CLOSED");
     session.closedReason = reason;
     session.closedAt = closedAt.toISOString();
+    this.log?.info({ sessionId, reason }, "Session closed");
     this.delete(sessionId);
     this.rememberClosed(session);
 
@@ -755,21 +731,13 @@ export class SessionStore {
 
     const closing: Promise<void>[] = [];
     for (const session of this.sessions.values()) {
-      const hostDisconnectedAt = this.hostDisconnectedAt.get(session.id);
-      if (
-        hostDisconnectedAt !== undefined &&
-        now - hostDisconnectedAt >= this.timingConfig.hostReconnectTimeoutMs
-      ) {
-        closing.push(this.closeSession(session.id, "host_disconnected"));
+      if (!this.isTransferring(session) && now - Date.parse(session.lastActivity) >= SESSION_IDLE_TIMEOUT_MS) {
+        closing.push(this.closeSession(session.id, "inactivity"));
         continue;
       }
       if (session.mode === "twoway") {
-        if (this.twowayIdleTimeoutMs > 0 && now - Date.parse(session.lastActivity) >= this.twowayIdleTimeoutMs) {
-          closing.push(this.closeSession(session.id, "inactivity"));
-        } else {
-          this.expireParticipantPresence(session.id, now);
-          this.publishStatus(session);
-        }
+        this.expireParticipantPresence(session.id, now);
+        this.publishStatus(session);
         continue;
       }
       // Guest checks
@@ -822,7 +790,6 @@ export class SessionStore {
     this.publishedStatus.clear();
     this.participantSockets.clear();
     this.participantPresence.clear();
-    this.hostDisconnectedAt.clear();
     this.activeUploadControllers.clear();
     this.textUploadTimes.clear();
   }

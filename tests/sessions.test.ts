@@ -70,7 +70,7 @@ describe("sessions", () => {
   });
 
   describe("heartbeat", () => {
-    it("updates last activity", async () => {
+    it("updates presence without extending the inactivity deadline", async () => {
       const session = await createSession(ctx.app);
       const before = await ctx.app.inject({
         method: "GET",
@@ -79,8 +79,6 @@ describe("sessions", () => {
       });
       const beforeActivity = before.json().lastActivity;
 
-      // Small delay for timestamp difference
-      await new Promise((r) => setTimeout(r, 50));
 
       const hb = await ctx.app.inject({
         method: "POST",
@@ -95,12 +93,13 @@ describe("sessions", () => {
         headers: { authorization: `Bearer ${session.ownerToken}` },
       });
       const afterActivity = after.json().lastActivity;
-      expect(afterActivity).not.toBe(beforeActivity);
+      expect(afterActivity).toBe(beforeActivity);
+      expect(after.json().computerPresent).toBe(true);
     });
   });
 
   describe("expiration", () => {
-    it("sessão sem atividade não encerra sozinha", async () => {
+    it("sessão permanece aberta durante uma pausa curta", async () => {
       const idleCtx = await createTestApp({});
       try {
         const session = await createSession(idleCtx.app);

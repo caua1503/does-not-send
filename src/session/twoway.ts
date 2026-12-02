@@ -4,7 +4,6 @@ import type { SessionFile } from "../types.js";
 export const TWOWAY_DEFAULTS = {
   maxParticipants: 10,
   maxTotalBytes: 10 * 1024 * 1024 * 1024,
-  idleTimeoutMs: 30 * 60 * 1000,
 } as const;
 
 export interface ItemAddedEvent {

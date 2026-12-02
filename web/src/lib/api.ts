@@ -316,7 +316,7 @@ export interface SessionInfo {
   state: "WAITING" | "PAIRED" | "TRANSFERRING" | "DISCONNECTED" | "CLOSED" | string;
   phonePresent?: boolean;
   computerPresent?: boolean;
-  hostReconnectExpiring?: boolean;
+  inactivityExpiring?: boolean;
   activeUploads?: number;
   createdAt: string;
   lastActivity?: string;

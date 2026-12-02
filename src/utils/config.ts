@@ -30,7 +30,6 @@ export interface Config {
   cleanupInitialDelayMs: number;
   twowayMaxParticipants?: number;
   twowayMaxTotalBytes?: number;
-  twowayIdleTimeoutMs?: number;
   admin?: AdminConfig;
 }
 
@@ -132,10 +131,6 @@ export function loadConfig(): Config {
     "TWOWAY_MAX_TOTAL_BYTES",
     optionalEnv("TWOWAY_MAX_TOTAL_BYTES", String(TWOWAY_DEFAULTS.maxTotalBytes)),
   );
-  const twowayIdleTimeoutMs = parsePositiveInt(
-    "TWOWAY_IDLE_TIMEOUT_MS",
-    optionalEnv("TWOWAY_IDLE_TIMEOUT_MS", String(TWOWAY_DEFAULTS.idleTimeoutMs)),
-  );
   let admin: AdminConfig | undefined;
   try {
     admin = resolveAdminConfig();
@@ -160,7 +155,6 @@ export function loadConfig(): Config {
     cleanupInitialDelayMs,
     twowayMaxParticipants,
     twowayMaxTotalBytes,
-    twowayIdleTimeoutMs,
     ...(admin ? { admin } : {}),
   };
 }
